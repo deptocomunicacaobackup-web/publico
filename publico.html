@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Público - CMM</title>
+    <!-- Biblioteca de Gráficos Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Plugin para exibir os rótulos de dados nos gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <style>
+        :root {
+            --cor-primaria: #0d6efd; /* Azul primário */
+            --cor-secundaria: #6c757d; /* Cinza secundário */
+            --fundo: #f8f9fa; /* Fundo cinza claro */
+            --borda: #dee2e6;
+            --texto: #212529;
+            --branco: #fff;
+            --sombra: 0 4px 8px rgba(0, 0, 0, 0.05);
+            --marrom-logo: #5D493C;
+            --vermelho-inativo: #dc3545;
+            /* Cores dos Níveis de Produção */
+            --level-1-color: #fd7e14; /* Laranja */
+            --level-2-color: #ffc107; /* Amarelo */
+            --level-3-color: #a3d900; /* Verde-limão */
+            --level-4-color: #198754; /* Verde Escuro */
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: var(--fundo);
+            color: var(--texto);
+        }
+        #app-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 15px 30px;
+            background-color: var(--branco);
+            border-bottom: 1px solid var(--borda);
+            flex-shrink: 0;
+            position: relative;
+        }
+        #header-buttons {
+            position: absolute;
+            left: 30px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #app-header h1 { font-size: 2em; color: var(--marrom-logo); margin: 0; }
+        #app-header-logo { 
+            position: absolute; 
+            right: 30px; 
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        #app-header-logo img { 
+            height: 50px; 
+            max-width: 250px; 
+            display: block;
+        }
+        #header-socials a { margin-left: 10px; display: inline-block; }
+        #header-socials img { width: 24px; height: 24px; vertical-align: middle; }
+        
+        #app-container { display: flex; flex-grow: 1; overflow: hidden; }
+        #sidebar { width: 300px; background-color: var(--branco); border-right: 1px solid var(--borda); padding: 20px; overflow-y: auto; flex-shrink: 0; }
+        #sidebar h2 { color: var(--cor-primaria); text-align: center; margin-top: 0; margin-bottom: 15px; }
+        #lista-colaboradores { list-style: none; padding: 0; margin: 0; }
+        .nav-item { display: flex; align-items: center; padding: 12px; margin-bottom: 8px; border-radius: 8px; cursor: pointer; transition: background-color 0.2s, color 0.2s; position: relative; }
+        .nav-item:hover { background-color: #e9ecef; }
+        .nav-item.active { background-color: var(--cor-primaria); color: var(--branco); font-weight: 600; }
+        .colaborador-foto-container { position: relative; flex-shrink: 0; }
+        .nav-item img { width: 68px; height: 68px; border-radius: 50%; margin-right: 15px; object-fit: cover; border: 3px solid #d3d3d3; }
+        .inactivity-indicator { display: none; position: absolute; top: 0; right: 15px; width: 18px; height: 18px; background-color: var(--vermelho-inativo); border: 2px solid var(--branco); border-radius: 50%; }
+        .nav-item.inactive .inactivity-indicator { display: block; }
+        
+        #home-button { padding: 0; justify-content: center; margin-bottom: 15px; }
+        #home-button-icon { width: 223px; height: 50px; border-radius: 8px; object-fit: contain; border: 2px solid transparent; background: transparent; margin-right: 0; padding: 5px; box-sizing: border-box; }
+        #home-button.active { background-color: transparent; }
+        #home-button.active #home-button-icon { filter: none; border: 2px solid var(--marrom-logo); }
+
+        #search-bar { width: 280px; padding: 10px; border: 1px solid var(--borda); border-radius: 6px; font-size: 1em; box-sizing: border-box; }
+
+        #main-content { flex-grow: 1; padding: 30px; overflow-y: auto; }
+        .header-controles { 
+            display: flex; justify-content: center; align-items: center; gap: 20px; margin-bottom: 30px; 
+            background-color: rgba(248, 249, 250, 0.9); padding: 15px; border-radius: 8px; 
+            box-shadow: var(--sombra); position: sticky; top: -30px; z-index: 10;
+        }
+        .card { background-color: var(--branco); border-radius: 8px; padding: 25px; box-shadow: var(--sombra); margin-bottom: 25px; }
+        #ranking-card h2, .chart-card h2 { text-align: center; margin-top: 0; }
+        .pizza-total-container { text-align: center; font-size: 1.2em; margin-top: 15px; }
+        .pizza-total-container strong { font-size: 1.5em; color: var(--cor-primaria); }
+
+        .home-charts-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+        }
+        .chart-card { height: 450px; }
+
+        /* Estilos do Ranking */
+        .ranking-container { display: grid; grid-template-columns: repeat(7, 1fr); gap: 25px 20px; justify-items: center; }
+        .podium-item { position: relative; cursor: pointer; }
+        .podium-item img { width: 70px; height: 70px; border-radius: 50%; border: 4px solid #d3d3d3; transition: transform 0.2s ease-in-out; object-fit: cover; }
+        .podium-item:hover img { transform: scale(1.1); }
+        .podium-rank-badge {
+            position: absolute; bottom: 2px; right: 2px; background-color: rgba(0, 0, 0, 0.7); color: white;
+            border-radius: 50%; width: 24px; height: 24px; display: flex; justify-content: center; align-items: center;
+            font-size: 0.8em; font-weight: bold;
+        }
+        .custom-tooltip {
+            visibility: hidden; opacity: 0; position: absolute; top: 105%; left: 50%; transform: translateX(-50%);
+            background-color: #333; color: #fff; text-align: left; padding: 10px; border-radius: 6px; z-index: 1;
+            font-size: 1em; white-space: nowrap; transition: opacity 0.3s;
+        }
+        .podium-item:hover .custom-tooltip { visibility: visible; opacity: 1; }
+        
+        /* Estilos dos Níveis de Produção */
+        .nav-item.level-1 img, .podium-item.level-1 img, #info-colaborador.level-1 img { border-color: var(--level-1-color); }
+        .nav-item.level-2 img, .podium-item.level-2 img, #info-colaborador.level-2 img { border-color: var(--level-2-color); }
+        .nav-item.level-3 img, .podium-item.level-3 img, #info-colaborador.level-3 img { border-color: var(--level-3-color); }
+        .nav-item.level-4 img, .podium-item.level-4 img, #info-colaborador.level-4 img { border-color: var(--level-4-color); }
+        
+        .info-container { display: grid; grid-template-columns: 2fr 1fr; gap: 25px; align-items: center; }
+        #info-colaborador { display: flex; align-items: center; }
+        #info-colaborador img { width: 108px; height: 108px; border-radius: 50%; margin-right: 20px; border-width: 4px; border-style: solid; border-color: #d3d3d3; }
+        .info-details { display: flex; flex-direction: column; }
+        #info-colaborador h1 { margin: 0; font-size: 2em; }
+        
+        #totais-card { display: flex; justify-content: space-around; text-align: center; }
+        .total-item h3 { margin: 0 0 10px 0; color: var(--cor-secundaria); font-size: 1.1em; }
+        .total-valor { font-size: 2.5em; font-weight: bold; color: var(--cor-primaria); }
+        
+        #calendar-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: bold; color: var(--cor-secundaria); margin-bottom: 10px; }
+        #calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+        .calendar-day { padding: 10px; height: 80px; background-color: var(--branco); border: 1px solid var(--borda); border-radius: 4px; display: flex; flex-direction: column; justify-content: space-between; font-size: 0.9em; position: relative; }
+        .calendar-day.weekend .day-number { color: #adb5bd; }
+        .day-number { font-weight: bold; }
+        .day-value { font-size: 1.5em; font-weight: bold; color: var(--cor-primaria); text-align: center; }
+        .note-indicator { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; background-color: var(--cor-primaria); border-radius: 50%; cursor: help; }
+
+        #goal-container { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--borda); }
+        #goal-progress-container { background-color: var(--borda); border-radius: 10px; overflow: hidden; }
+        #goal-progress-bar { height: 20px; background-color: var(--level-4-color); width: 0%; transition: width 0.5s; }
+        #goal-progress-text { text-align: center; margin-top: 5px; font-weight: 500; }
+    </style>
+</head>
+<body>
+    <header id="app-header">
+        <div id="header-buttons">
+            <div id="header-socials"></div>
+        </div>
+        <h1>CÂMARA MUNICIPAL DE MARABÁ</h1>
+        <a id="app-header-logo" href="#" target="_blank" rel="noopener noreferrer">
+            <img src="./Logo CMM Horizontal.png" alt="Logo Câmara Municipal de Marabá">
+        </a>
+    </header>
+
+    <div id="app-container">
+        <aside id="sidebar">
+            <h2>Vereadores</h2>
+            <ul id="lista-colaboradores">
+                 <li id="home-button" class="nav-item">
+                    <img src="./Logo CMM Horizontal.png" id="home-button-icon" alt="Página Inicial">
+                </li>
+            </ul>
+        </aside>
+
+        <main id="main-content">
+            <div class="header-controles">
+                <label for="seletor-mes">Mês:</label>
+                <select id="seletor-mes"></select>
+                <label for="seletor-ano">Ano:</label>
+                <select id="seletor-ano"></select>
+                <input type="search" id="search-bar" placeholder="Pesquisar vereador...">
+            </div>
+            
+            <div id="home-view">
+                <div id="ranking-card" class="card">
+                    <h2>🏆 Ranking do Mês</h2>
+                    <div class="ranking-container" id="ranking-container"></div>
+                </div>
+    
+                <div class="home-charts-container">
+                    <div class="card chart-card" id="pizza-card-container">
+                        <h2 id="titulo-grafico-geral">Matéria Geral do Mês</h2>
+                        <canvas id="graficoGeralPizza"></canvas>
+                        <div class="pizza-total-container">
+                            <p id="pizza-total">Total de Matérias: <strong>0</strong></p>
+                        </div>
+                         <div id="goal-container">
+                            <div id="goal-progress-container">
+                                <div id="goal-progress-bar"></div>
+                            </div>
+                            <p id="goal-progress-text">0 / 0 (0%)</p>
+                        </div>
+                    </div>
+
+                    <div class="card chart-card">
+                        <h2>Desempenho Geral Anual</h2>
+                        <canvas id="graficoAnualGeral"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div id="individual-view" style="display: none;">
+                <div class="info-container">
+                    <div class="card" id="info-colaborador">
+                        <img id="colaborador-foto" src="" alt="Foto do Vereador">
+                        <div class="info-details">
+                            <h1 id="colaborador-nome"></h1>
+                        </div>
+                    </div>
+                    <div class="card" id="totais-card">
+                        <div class="total-item">
+                            <h3>Total no Mês</h3>
+                            <p class="total-valor" id="total-mes">0</p>
+                        </div>
+                        <div class="total-item">
+                            <h3>Total no Ano</h3>
+                            <p class="total-valor" id="total-ano">0</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h2>Lançamento de Matéria Diária</h2>
+                    <div id="calendar-container">
+                        <div id="calendar-weekdays">
+                            <div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div>
+                        </div>
+                        <div id="calendar-grid"></div>
+                    </div>
+                </div>
+    
+                <div class="card">
+                    <h2>Desempenho Anual (por Mês)</h2>
+                    <canvas id="graficoAnual"></canvas>
+                </div>
+            </div>
+        </main>
+    </div>
+
+<script type="module">
+// ===================================================================================
+// IMPORTAÇÕES DO FIREBASE E CONFIGURAÇÕES
+// ===================================================================================
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getFirestore, collection, doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyBOgVuFwTQgTT8UuRQL-SAFvy_SfFv5Ge0",
+    authDomain: "controle-de-materias-a8112.firebaseapp.com",
+    projectId: "controle-de-materias-a8112",
+    storageBucket: "controle-de-materias-a8112.firebasestorage.app",
+    messagingSenderId: "272892661767",
+    appId: "1:272892661767:web:26d852120fa614a1b41aa2"
+};
+
+// ===================================================================================
+// PASSO 1: CONFIGURE OS LINKS DA CÂMARA AQUI
+// ===================================================================================
+const CMM_LINKS = {
+    site: "https://maraba.pa.leg.br/",
+    instagram: "https://www.instagram.com/camarademaraba",
+    facebook: "https://www.facebook.com/camarademaraba"
+};
+
+// ===================================================================================
+// PASSO 2: CONFIGURE OS VEREADORES
+// ===================================================================================
+const COLABORADORES = [
+    { id: 'aerton_lima_da_cruz', nome: 'Aerton Lima da Cruz', foto: './aerton.png' },
+    { id: 'antonio_marcio_farias_goncalves', nome: 'Antonio Márcio Farias Gonçalves', foto: './marcio.jpg' },
+    { id: 'claudean_pereira_guimaraes', nome: 'Claudean Pereira Guimarães', foto: './dean.jpg' },
+    { id: 'deodato_do_espirito_santo', nome: 'Deodato do Espirito Santo', foto: './dato.jpg' },
+    { id: 'fernando_henrique_pereira_da_silva', nome: 'Fernando Henrique Pereira da Silva', foto: './fernando.jpg' },
+    { id: 'ilker_moraes_ferreira', nome: 'Ilker Moraes Ferreira', foto: './ilker.jpg' },
+    { id: 'jimmyson_mesquita_pacheco', nome: 'Jimmyson Mesquita Pacheco', foto: './pacheco.jpg' },
+    { id: 'jocenilson_silva_souza', nome: 'Jocenilson Silva Souza', foto: './jocenilson.jpg' },
+    { id: 'maiana_clara_rodrigues_stringari', nome: 'Maiana Clara Rodrigues Stringari', foto: './maiana.jpg' },
+    { id: 'marcelo_alves_dos_santos', nome: 'Marcelo Alves dos Santos', foto: './marcelo.jpg' },
+    { id: 'marcos_almeida_sousa_de_andrade', nome: 'Marcos Almeida Sousa de Andrade', foto: './marcos.jpg' },
+    { id: 'maria_cristina_coimbra_mutran', nome: 'Maria Cristina Coimbra Mutran', foto: './cristina.jpg' },
+    { id: 'miterran_lopes_feitosa', nome: 'Miterran Lopes Feitosa', foto: './miterran.jpg' },
+    { id: 'orlando_da_silva_elias', nome: 'Orlando da Silva Elias', foto: './orlando.jpg' },
+    { id: 'pedro_correa_lima', nome: 'Pedro Corrêa Lima', foto: './pedro.jpg' },
+    { id: 'priscila_duarte_veloso_da_silva', nome: 'Priscila Duarte Veloso da Silva', foto: './priscila.jpg' },
+    { id: 'rodrigo_lima_da_silva', nome: 'Rodrigo Lima da Silva', foto: './rodrigo.jpg' },
+    { id: 'ronaldo_alves_de_araujo', nome: 'Ronaldo Alves de Araújo', foto: './ronaldo.jpg' },
+    { id: 'ronisteu_da_silva_araujo', nome: 'Ronisteu da Silva Araújo', foto: './ronisteu.jpg' },
+    { id: 'ubirajara_nazareno_sompre', nome: 'Ubirajara Nazareno Sompré', foto: './ubirajara.jpg' },
+    { id: 'vanda_regia_americo_gomes', nome: 'Vanda Régia Américo Gomes', foto: './vanda.jpg' }
+];
+
+// ===================================================================================
+// LÓGICA DO DASHBOARD
+// ===================================================================================
+Chart.register(ChartDataLabels);
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const seletorMes = document.getElementById('seletor-mes');
+const seletorAno = document.getElementById('seletor-ano');
+const listaColaboradoresEl = document.getElementById('lista-colaboradores');
+const colaboradorNomeEl = document.getElementById('colaborador-nome');
+const colaboradorFotoEl = document.getElementById('colaborador-foto');
+const homeView = document.getElementById('home-view');
+const individualView = document.getElementById('individual-view');
+const homeButton = document.getElementById('home-button');
+const searchBar = document.getElementById('search-bar');
+
+let dadosProducao = {};
+let metaMensal = 0;
+let colaboradorAtivoId = null; 
+let chartGeralInstance, chartAnualInstance, chartAnualGeralInstance;
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+function getProductionLevel(totalMensal) {
+    if (totalMensal === 0) return 0;
+    if (totalMensal <= 2) return 1;
+    if (totalMensal <= 4) return 2;
+    if (totalMensal <= 5) return 3;
+    if (totalMensal >= 6) return 4;
+    return 0;
+}
+
+function calcularTotaisGerais(ano, mes) {
+    let anoAnterior = ano;
+    let mesAnterior = mes - 1;
+    if (mesAnterior < 0) { mesAnterior = 11; anoAnterior = ano - 1; }
+
+    return COLABORADORES.map(col => {
+        let totalMensal = 0, totalAnual = 0, totalMesAnterior = 0;
+        const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+        for (let dia = 1; dia <= diasNoMes; dia++) {
+            const chave = `${col.id}_${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+            if (dadosProducao[chave]) totalMensal += (dadosProducao[chave].quantidade || 0);
+        }
+        for (const chave in dadosProducao) {
+            if (chave.startsWith(`${col.id}_${ano}`)) totalAnual += (dadosProducao[chave].quantidade || 0);
+        }
+        const diasNoMesAnterior = new Date(anoAnterior, mesAnterior + 1, 0).getDate();
+        for (let dia = 1; dia <= diasNoMesAnterior; dia++) {
+            const chave = `${col.id}_${anoAnterior}-${String(mesAnterior + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+            if (dadosProducao[chave]) totalMesAnterior += (dadosProducao[chave].quantidade || 0);
+        }
+        const level = getProductionLevel(totalMensal);
+        return { ...col, totalMensal, totalAnual, totalMesAnterior, level };
+    });
+}
+
+
+function escutarMudancasNosDados() {
+    onSnapshot(collection(db, "materia"), (snapshot) => {
+        dadosProducao = {};
+        snapshot.forEach(doc => { dadosProducao[doc.id] = doc.data(); });
+        renderizarViews();
+    });
+}
+
+async function escutarMetaMensal() {
+    const ano = seletorAno.value;
+    const mes = String(parseInt(seletorMes.value) + 1).padStart(2, '0');
+    const metaDocRef = doc(db, "metas", `${ano}-${mes}`);
+    const docSnap = await getDoc(metaDocRef);
+    metaMensal = docSnap.exists() ? docSnap.data().valor : 0;
+    renderizarViews();
+}
+
+function populateHeaderLinks() {
+    document.getElementById('app-header-logo').href = CMM_LINKS.site;
+    const socialContainer = document.getElementById('header-socials');
+    socialContainer.innerHTML = '';
+    const icons = {
+        instagram: './insta.jpg',
+        facebook: './face.png'
+    };
+    for (const [key, url] of Object.entries({ instagram: CMM_LINKS.instagram, facebook: CMM_LINKS.facebook })) {
+        if (url && url !== '#') {
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.title = key.charAt(0).toUpperCase() + key.slice(1);
+            link.innerHTML = `<img src="${icons[key]}" alt="${key}">`;
+            socialContainer.appendChild(link);
+        }
+    }
+}
+
+function popularSeletores() {
+    if(seletorMes.options.length > 1) return;
+    MESES.forEach((mes, index) => seletorMes.add(new Option(mes, index)));
+    seletorMes.value = new Date().getMonth();
+    for (let i = 2025; i <= 2034; i++) seletorAno.add(new Option(i, i));
+    seletorAno.value = 2025;
+}
+
+function applySearchFilter() {
+    const searchTerm = searchBar.value.toLowerCase();
+    document.querySelectorAll('.colaborador-item').forEach(item => {
+        const itemName = item.querySelector('span').textContent.toLowerCase();
+        item.style.display = itemName.includes(searchTerm) ? 'flex' : 'none';
+    });
+}
+
+function popularListaColaboradores(totais) {
+    document.querySelectorAll('.colaborador-item').forEach(item => item.remove());
+    COLABORADORES.forEach(colaborador => {
+        const dados = totais.find(t => t.id === colaborador.id);
+        const li = document.createElement('li');
+        li.className = 'nav-item colaborador-item';
+        if (dados) {
+            if(dados.level === 0) li.classList.add('inactive');
+            else li.classList.add(`level-${dados.level}`);
+        }
+        li.dataset.id = colaborador.id;
+        li.innerHTML = `<div class="colaborador-foto-container"><img src="${colaborador.foto}" alt="${colaborador.nome}"><div class="inactivity-indicator"></div></div><span>${colaborador.nome}</span>`;
+        if (colaborador.id === colaboradorAtivoId) li.classList.add('active');
+        li.addEventListener('click', () => { 
+            colaboradorAtivoId = colaborador.id; 
+            renderizarViews(); 
+        });
+        listaColaboradoresEl.appendChild(li);
+    });
+    applySearchFilter();
+}
+
+function renderizarCalendario() {
+    const grid = document.getElementById('calendar-grid');
+    grid.innerHTML = '';
+    const ano = parseInt(seletorAno.value);
+    const mes = parseInt(seletorMes.value);
+    const primeiroDia = new Date(ano, mes, 1).getDay();
+    const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+
+    for (let i = 0; i < primeiroDia; i++) grid.appendChild(document.createElement('div'));
+
+    for (let dia = 1; dia <= diasNoMes; dia++) {
+        const dataISO = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        const chave = `${colaboradorAtivoId}_${dataISO}`;
+        const dadosDoDia = dadosProducao[chave];
+        const valorSalvo = dadosDoDia?.quantidade || 0;
+        const temObservacao = dadosDoDia?.observacao;
+
+        const dayCell = document.createElement('div');
+        dayCell.className = 'calendar-day';
+        let content = `<span class="day-number">${dia}</span>`;
+        if(temObservacao) content += `<div class="note-indicator" title="${dadosDoDia.observacao}"></div>`;
+        content += `<span class="day-value">${valorSalvo > 0 ? valorSalvo : ''}</span>`;
+        dayCell.innerHTML = content;
+        
+        if (new Date(ano, mes, dia).getDay() % 6 === 0) dayCell.classList.add('weekend');
+        grid.appendChild(dayCell);
+    }
+}
+
+// Funções de renderização de componentes
+function renderizarRanking(totais) {
+    const container = document.getElementById('ranking-container');
+    container.innerHTML = '';
+    const ranking = [...totais].sort((a, b) => b.totalMensal - a.totalMensal);
+    
+    ranking.forEach((vereador, index) => {
+        const item = document.createElement('div');
+        item.className = 'podium-item';
+        if(vereador.level > 0) item.classList.add(`level-${vereador.level}`);
+        const position = `${index + 1}.`;
+        item.innerHTML = `
+            <img src="${vereador.foto}" alt="${vereador.nome}">
+            <span class="podium-rank-badge">${position}</span>
+            <span class="custom-tooltip">${vereador.nome} | Atual: ${vereador.totalMensal} | Anterior: ${vereador.totalMesAnterior}</span>
+        `;
+        item.addEventListener('click', () => {
+            colaboradorAtivoId = vereador.id;
+            renderizarViews();
+        });
+        container.appendChild(item);
+    });
+}
+
+function renderizarProgressoMeta(totalGeral) {
+    const progressBar = document.getElementById('goal-progress-bar');
+    const progressText = document.getElementById('goal-progress-text');
+    if(metaMensal > 0) {
+        const percentual = Math.min((totalGeral / metaMensal) * 100, 100);
+        progressBar.style.width = `${percentual}%`;
+        progressText.textContent = `${totalGeral} / ${metaMensal} (${percentual.toFixed(0)}%)`;
+    } else {
+        progressBar.style.width = '0%';
+        progressText.textContent = `${totalGeral} / 0 (0%)`;
+    }
+}
+
+function renderizarGraficoGeralPizza(totais) {
+    const ano = parseInt(seletorAno.value), mes = parseInt(seletorMes.value);
+    document.getElementById('titulo-grafico-geral').textContent = `Matéria Geral em ${MESES[mes]} de ${ano}`;
+    const produtivos = totais.filter(c => c.totalMensal > 0);
+    const labels = produtivos.map(c => c.nome);
+    const data = produtivos.map(c => c.totalMensal);
+    const totalGeral = totais.reduce((sum, value) => sum + value.totalMensal, 0);
+    document.querySelector("#pizza-total strong").textContent = totalGeral;
+    renderizarProgressoMeta(totalGeral);
+    const ctx = document.getElementById('graficoGeralPizza').getContext('2d');
+    if (chartGeralInstance) chartGeralInstance.destroy();
+    const bgColors = ['#0d6efd', '#6f42c1', '#d63384', '#dc3545', '#fd7e14', '#ffc107', '#198754', '#20c997', '#0dcaf0', '#adb5bd', '#6c757d', '#343a40', '#007bff', '#6610f2', '#e83e8c', '#c82333', '#e0a800', '#218838', '#17a2b8', '#5a6268', '#23272b'].slice(0, labels.length);
+    chartGeralInstance = new Chart(ctx, { type: 'pie', data: { labels, datasets: [{ data, backgroundColor: bgColors, hoverOffset: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' }, datalabels: { formatter: (v) => v, color: '#fff', font: { weight: 'bold', size: 14 } } } } });
+}
+
+function renderizarCardTotais(dadosVereador) {
+    document.getElementById('total-mes').textContent = dadosVereador.totalMensal;
+    document.getElementById('total-ano').textContent = dadosVereador.totalAnual;
+}
+
+function renderizarGraficoAnual(dadosVereador) {
+    const ano = parseInt(seletorAno.value), data = [];
+    for (let mes = 0; mes < 12; mes++) {
+        let totalMes = 0;
+        for (const chave in dadosProducao) {
+            if (chave.startsWith(`${dadosVereador.id}_${ano}-${String(mes + 1).padStart(2, '0')}`)) {
+                totalMes += (dadosProducao[chave].quantidade || 0);
+            }
+        }
+        data.push(totalMes);
+    }
+    const ctx = document.getElementById('graficoAnual').getContext('2d');
+    if (chartAnualInstance) chartAnualInstance.destroy();
+    chartAnualInstance = new Chart(ctx, { type: 'bar', data: { labels: MESES, datasets: [{ label: `Total de Matérias em ${ano}`, data, backgroundColor: 'rgba(25, 135, 84, 0.7)' }] }, options: { responsive: true, plugins: { legend: { display: false }, datalabels: { anchor: 'end', align: 'top', formatter: (v) => v > 0 ? v : '', color: '#333' } } } });
+}
+
+function renderizarGraficoAnualGeral(totais) {
+    const ano = parseInt(seletorAno.value);
+    const data = [];
+    for (let mes = 0; mes < 12; mes++) {
+        let totalMesGeral = 0;
+        totais.forEach(col => {
+            const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+            for (let dia = 1; dia <= diasNoMes; dia++) {
+                const chave = `${col.id}_${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+                if(dadosProducao[chave]) {
+                    totalMesGeral += (dadosProducao[chave].quantidade || 0);
+                }
+            }
+        });
+        data.push(totalMesGeral);
+    }
+    const ctx = document.getElementById('graficoAnualGeral').getContext('2d');
+    if (chartAnualGeralInstance) chartAnualGeralInstance.destroy();
+    chartAnualGeralInstance = new Chart(ctx, { type: 'bar', data: { labels: MESES, datasets: [{ label: `Total de Matérias em ${ano}`, data, backgroundColor: 'rgba(108, 117, 125, 0.7)' }] }, options: { responsive: true, plugins: { legend: { display: false }, datalabels: { anchor: 'end', align: 'top', formatter: (v) => v > 0 ? v : '', color: '#333' } } } });
+}
+
+// Função principal de renderização que controla as views
+function renderizarViews() {
+    const ano = parseInt(seletorAno.value);
+    const mes = parseInt(seletorMes.value);
+    const totaisGerais = calcularTotaisGerais(ano, mes);
+    
+    popularListaColaboradores(totaisGerais);
+    
+    if (colaboradorAtivoId) {
+        homeView.style.display = 'none';
+        individualView.style.display = 'block';
+        homeButton.classList.remove('active');
+        const vereadorAtivo = totaisGerais.find(c => c.id === colaboradorAtivoId);
+        if (!vereadorAtivo) return;
+
+        const infoCard = document.getElementById('info-colaborador');
+        infoCard.className = 'card info-container';
+        if (vereadorAtivo.level > 0) infoCard.classList.add(`level-${vereadorAtivo.level}`);
+        
+        colaboradorNomeEl.textContent = vereadorAtivo.nome;
+        colaboradorFotoEl.src = vereadorAtivo.foto;
+        renderizarCardTotais(vereadorAtivo);
+        renderizarCalendario();
+        renderizarGraficoAnual(vereadorAtivo);
+
+    } else {
+        homeView.style.display = 'block';
+        individualView.style.display = 'none';
+        homeButton.classList.add('active');
+
+        renderizarRanking(totaisGerais);
+        renderizarGraficoGeralPizza(totaisGerais);
+        renderizarGraficoAnualGeral(totaisGerais);
+    }
+}
+
+function init() {
+    populateHeaderLinks();
+    popularSeletores();
+    homeButton.addEventListener('click', () => {
+        colaboradorAtivoId = null;
+        renderizarViews();
+    });
+    searchBar.addEventListener('input', applySearchFilter);
+    seletorMes.addEventListener('change', () => { escutarMetaMensal(); renderizarViews(); });
+    seletorAno.addEventListener('change', () => { escutarMetaMensal(); renderizarViews(); });
+    escutarMudancasNosDados();
+    escutarMetaMensal();
+}
+
+init();
+
+</script>
+</body>
+</html>
+
